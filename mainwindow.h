@@ -3,7 +3,11 @@
 
 #include <QMainWindow>
 #include <QGraphicsScene>
+#include <QHash>
+#include <QPointF>
+
 #include "shape.h"
+#include "dbmanager.h"
 
 QT_BEGIN_NAMESPACE
 namespace Ui { class MainWindow; }
@@ -21,11 +25,20 @@ private:
     Ui::MainWindow *ui;
     QGraphicsScene *scene;
 
-    // Идентификатор следующей фигуры
-    int nextId = 1;
+    DbManager databaseManager;
 
-    // Добавление фигуры на сцену
-    void addShape(Shape *shape);
+    QHash<int, QPointF> savedPositions;
+
+    void createShape(const QString &type);
+
+    void addShape(Shape *shape, const QPointF &position);
+
+    Shape *makeShape(const QString &type,
+                     int id, int width, int height);
+
+    void loadScene();
+
+    void savePositions();
 };
 
 #endif // MAINWINDOW_H

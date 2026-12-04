@@ -8,6 +8,11 @@
 #include <QGraphicsView>
 #include <QGraphicsSimpleTextItem>
 #include <QMessageBox>
+#include <QSqlQuery>
+#include <QSqlError>
+#include <QVariant>
+#include <QDebug>
+#include <QStatusBar>
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
@@ -24,40 +29,43 @@ MainWindow::MainWindow(QWidget *parent)
 
     setWindowTitle("Графический редактор");
 
+    // Подключение базы данных
+    if (!databaseManager.initialize())
+    {
+        QMessageBox::critical(
+            this, "Ошибка",
+            "Не удалось подключить базу данных"
+        );
+
+        centralWidget()->setEnabled(false);
+        return;
+    }
+
+    // Восстановление сохранённых фигур и связей
+    loadScene();
+
     // Создание прямоугольника
     connect(ui->rectangleButton, &QPushButton::clicked,
             this, [this]()
     {
-        addShape(new Rectangle(
-            nextId++,
-            ui->widthSpinBox->value(),
-            ui->heightSpinBox->value()
-        ));
+        createShape("Прямоугольник");
     });
 
     // Создание эллипса
     connect(ui->ellipseButton, &QPushButton::clicked,
             this, [this]()
     {
-        addShape(new Ellipse(
-            nextId++,
-            ui->widthSpinBox->value(),
-            ui->heightSpinBox->value()
-        ));
+        createShape("Эллипс");
     });
 
     // Создание многоугольника
     connect(ui->polygonButton, &QPushButton::clicked,
             this, [this]()
     {
-        addShape(new Polygon(
-            nextId++,
-            ui->widthSpinBox->value(),
-            ui->heightSpinBox->value()
-        ));
+        createShape("Многоугольник");
     });
 
-    // Соединение двух фигур
+    // Соединение фигур
     connect(ui->connectButton, &QPushButton::clicked,
             this, [this]()
     {
@@ -83,7 +91,7 @@ MainWindow::MainWindow(QWidget *parent)
         if (!first || !second)
             return;
 
-        // Проверка существующих связей
+        // Проверка повторных связей
         for (QGraphicsItem *item : scene->items())
         {
             Connection *connection =
@@ -96,7 +104,18 @@ MainWindow::MainWindow(QWidget *parent)
             }
         }
 
-        // Создание связи
+        // Сохранение связи в базе данных
+        if (!databaseManager.insertConnection(
+                first->getId(), second->getId()))
+        {
+            QMessageBox::warning(
+                this, "Ошибка",
+                "Не удалось сохранить связь"
+            );
+            return;
+        }
+
+        // Создание линии на сцене
         scene->addItem(
             new Connection(first, second)
         );
@@ -104,7 +123,7 @@ MainWindow::MainWindow(QWidget *parent)
         scene->clearSelection();
     });
 
-    // Удаление выделенных фигур
+    // Удаление фигур
     connect(ui->deleteButton, &QPushButton::clicked,
             this, [this]()
     {
@@ -114,8 +133,7 @@ MainWindow::MainWindow(QWidget *parent)
         if (selected.isEmpty())
         {
             QMessageBox::information(
-                this,
-                "Удаление фигур",
+                this, "Удаление фигур",
                 "Выделите фигуру для удаления"
             );
             return;
@@ -126,20 +144,98 @@ MainWindow::MainWindow(QWidget *parent)
             Shape *shape =
                 dynamic_cast<Shape*>(item);
 
-            if (shape)
+            if (!shape)
+                continue;
+
+            int id = shape->getId();
+
+            // Удаление записи из базы данных
+            if (databaseManager.removeShape(id))
+            {
+                savedPositions.remove(id);
+
+                // Удаление фигуры и её линий
                 delete shape;
+            }
+            else
+            {
+                QMessageBox::warning(
+                    this, "Ошибка",
+                    "Не удалось удалить фигуру"
+                );
+            }
         }
+    });
+
+    // Сохранение изменённых координат
+    connect(scene, &QGraphicsScene::changed,
+            this, [this]()
+    {
+        savePositions();
     });
 }
 
-// Общий метод добавления фигур
-void MainWindow::addShape(Shape *shape)
+// Создание объекта нужного класса
+Shape *MainWindow::makeShape(
+    const QString &type,
+    int id, int width, int height)
 {
-    int offset = ((shape->getId() - 1) % 8) * 35;
+    if (type == "Прямоугольник")
+        return new Rectangle(id, width, height);
 
-    shape->setPos(30 + offset, 30 + offset);
+    if (type == "Эллипс")
+        return new Ellipse(id, width, height);
+
+    if (type == "Многоугольник")
+        return new Polygon(id, width, height);
+
+    return nullptr;
+}
+
+// Создание и сохранение новой фигуры
+void MainWindow::createShape(const QString &type)
+{
+    int width = ui->widthSpinBox->value();
+    int height = ui->heightSpinBox->value();
+
+    int offset = (savedPositions.size() % 8) * 35;
+
+    double x = 30 + offset;
+    double y = 30 + offset;
+
+    // Добавляем запись в SQLite
+    int id = databaseManager.insertShape(
+        type, width, height, x, y
+    );
+
+    if (id == -1)
+    {
+        QMessageBox::warning(
+            this, "Ошибка",
+            "Не удалось сохранить фигуру"
+        );
+        return;
+    }
+
+    Shape *shape = makeShape(
+        type, id, width, height
+    );
+
+    if (shape)
+        addShape(shape, QPointF(x, y));
+}
+
+// Добавление фигуры на графическую сцену
+void MainWindow::addShape(
+    Shape *shape, const QPointF &position)
+{
+    shape->setPos(position);
 
     scene->addItem(shape);
+
+    savedPositions.insert(
+        shape->getId(), position
+    );
 
     // Отображение идентификатора
     QGraphicsSimpleTextItem *label =
@@ -157,7 +253,120 @@ void MainWindow::addShape(Shape *shape)
     label->setAcceptedMouseButtons(Qt::NoButton);
 }
 
+// Сохранение координат перемещённых фигур
+void MainWindow::savePositions()
+{
+    for (QGraphicsItem *item : scene->items())
+    {
+        Shape *shape =
+            dynamic_cast<Shape*>(item);
+
+        if (!shape)
+            continue;
+
+        int id = shape->getId();
+        QPointF position = shape->pos();
+
+        // Сохраняем только изменённые координаты
+        if (savedPositions.value(id) != position)
+        {
+            if (databaseManager.updatePosition(
+                    id, position.x(), position.y()))
+            {
+                savedPositions[id] = position;
+            }
+            else
+            {
+                statusBar()->showMessage(
+                    "Ошибка сохранения координат", 5000
+                );
+            }
+        }
+    }
+}
+
+// Восстановление сцены из базы данных
+void MainWindow::loadScene()
+{
+    QHash<int, Shape*> shapes;
+
+    QSqlQuery query(databaseManager.database());
+
+    // Загрузка фигур
+    if (!query.exec(
+        "SELECT id, type, width, height, x, y "
+        "FROM shapes ORDER BY id"
+    ))
+    {
+        qDebug() << query.lastError().text();
+        QMessageBox::warning(
+            this, "Ошибка",
+            "Не удалось загрузить фигуры"
+        );
+        return;
+    }
+
+    while (query.next())
+    {
+        int id = query.value(0).toInt();
+        QString type = query.value(1).toString();
+
+        int width = query.value(2).toInt();
+        int height = query.value(3).toInt();
+
+        double x = query.value(4).toDouble();
+        double y = query.value(5).toDouble();
+
+        Shape *shape = makeShape(
+            type, id, width, height
+        );
+
+        if (shape)
+        {
+            addShape(shape, QPointF(x, y));
+            shapes.insert(id, shape);
+        }
+    }
+
+    // Загрузка связей
+    if (!query.exec(
+        "SELECT first_id, second_id "
+        "FROM connections"
+    ))
+    {
+        qDebug() << query.lastError().text();
+        QMessageBox::warning(
+            this, "Ошибка",
+            "Не удалось загрузить связи"
+        );
+        return;
+    }
+
+    while (query.next())
+    {
+        int firstId = query.value(0).toInt();
+        int secondId = query.value(1).toInt();
+
+        if (shapes.contains(firstId) &&
+            shapes.contains(secondId))
+        {
+            scene->addItem(
+                new Connection(
+                    shapes.value(firstId),
+                    shapes.value(secondId)
+                )
+            );
+        }
+    }
+}
+
 MainWindow::~MainWindow()
 {
+    disconnect(scene, nullptr, this, nullptr);
+
+    // Сохраняем последние изменения
+    if (databaseManager.database().isOpen())
+        savePositions();
+
     delete ui;
 }

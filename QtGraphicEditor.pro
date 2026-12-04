@@ -1,5 +1,4 @@
-QT       += core gui
-
+QT += core gui sql
 greaterThan(QT_MAJOR_VERSION, 4): QT += widgets
 
 CONFIG += c++11
@@ -17,12 +16,14 @@ DEFINES += QT_DEPRECATED_WARNINGS
 
 SOURCES += \
     connection.cpp \
+    dbmanager.cpp \
     main.cpp \
     mainwindow.cpp \
     shape.cpp
 
 HEADERS += \
     connection.h \
+    dbmanager.h \
     mainwindow.h \
     shape.h
 
