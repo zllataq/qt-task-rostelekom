@@ -104,6 +104,25 @@ bool DbManager::initialize()
         qDebug() << query.lastError().text();
         return false;
     }
+    // Представление для отображения фигур и связей
+    if (!query.exec(
+        "CREATE VIEW IF NOT EXISTS shape_overview AS "
+        "SELECT s.id, s.type, "
+        "COALESCE(("
+        "SELECT GROUP_CONCAT("
+        "CASE WHEN c.first_id = s.id "
+        "THEN c.second_id ELSE c.first_id END, ', ') "
+        "FROM connections c "
+        "WHERE c.first_id = s.id "
+        "OR c.second_id = s.id"
+        "), '-') AS connected_ids, "
+        "s.type_count, s.width, s.height "
+        "FROM shapes s"
+    ))
+    {
+        qDebug() << query.lastError().text();
+        return false;
+    }
     qDebug() << "Database connected successfully";
     qDebug() << db.databaseName();
 

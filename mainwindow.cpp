@@ -2,6 +2,9 @@
 #include "ui_mainwindow.h"
 #include "connection.h"
 
+#include <QHeaderView>
+#include <QAbstractItemView>
+#include <QTableView>
 #include <QPainter>
 #include <QPushButton>
 #include <QSpinBox>
@@ -43,6 +46,9 @@ MainWindow::MainWindow(QWidget *parent)
 
     // Восстановление сохранённых фигур и связей
     loadScene();
+
+    // Настройка таблицы
+    setupTable();
 
     // Создание прямоугольника
     connect(ui->rectangleButton, &QPushButton::clicked,
@@ -121,6 +127,9 @@ MainWindow::MainWindow(QWidget *parent)
         );
 
         scene->clearSelection();
+
+        // Обновление таблицы
+        refreshTable();
     });
 
     // Удаление фигур
@@ -156,6 +165,9 @@ MainWindow::MainWindow(QWidget *parent)
 
                 // Удаление фигуры и её линий
                 delete shape;
+
+                // Обновление таблицы
+                refreshTable();
             }
             else
             {
@@ -203,7 +215,7 @@ void MainWindow::createShape(const QString &type)
     double x = 30 + offset;
     double y = 30 + offset;
 
-    // Добавляем запись в SQLite
+    // Добавление записи в SQLite
     int id = databaseManager.insertShape(
         type, width, height, x, y
     );
@@ -222,7 +234,12 @@ void MainWindow::createShape(const QString &type)
     );
 
     if (shape)
+    {
         addShape(shape, QPointF(x, y));
+
+        // Обновление таблицы
+        refreshTable();
+    }
 }
 
 // Добавление фигуры на графическую сцену
@@ -299,6 +316,7 @@ void MainWindow::loadScene()
     ))
     {
         qDebug() << query.lastError().text();
+
         QMessageBox::warning(
             this, "Ошибка",
             "Не удалось загрузить фигуры"
@@ -335,6 +353,7 @@ void MainWindow::loadScene()
     ))
     {
         qDebug() << query.lastError().text();
+
         QMessageBox::warning(
             this, "Ошибка",
             "Не удалось загрузить связи"
@@ -360,13 +379,96 @@ void MainWindow::loadScene()
     }
 }
 
+// Деструктор главного окна
 MainWindow::~MainWindow()
 {
     disconnect(scene, nullptr, this, nullptr);
 
-    // Сохраняем последние изменения
+    // Сохранение последних изменений
     if (databaseManager.database().isOpen())
         savePositions();
 
     delete ui;
+}
+
+// Настройка таблицы базы данных
+void MainWindow::setupTable()
+{
+    // Создание модели
+    model = new QSqlTableModel(
+        this, databaseManager.database()
+    );
+
+    model->setTable("shape_overview");
+
+    model->setSort(0, Qt::AscendingOrder);
+
+    // Загрузка данных
+    refreshTable();
+
+    // Названия столбцов
+    model->setHeaderData(
+        0, Qt::Horizontal, "ID"
+    );
+
+    model->setHeaderData(
+        1, Qt::Horizontal, "Тип фигуры"
+    );
+
+    model->setHeaderData(
+        2, Qt::Horizontal, "Связи"
+    );
+
+    model->setHeaderData(
+        3, Qt::Horizontal, "Количество"
+    );
+
+    model->setHeaderData(
+        4, Qt::Horizontal, "Ширина"
+    );
+
+    model->setHeaderData(
+        5, Qt::Horizontal, "Высота"
+    );
+
+    // Подключение модели к таблице
+    ui->tableView->setModel(model);
+
+    // Запрет ручного редактирования
+    ui->tableView->setEditTriggers(
+        QAbstractItemView::NoEditTriggers
+    );
+
+    // Выделение всей строки
+    ui->tableView->setSelectionBehavior(
+        QAbstractItemView::SelectRows
+    );
+
+    // Выделение одной строки
+    ui->tableView->setSelectionMode(
+        QAbstractItemView::SingleSelection
+    );
+
+    // Автоматическая ширина столбцов
+    ui->tableView->horizontalHeader()
+        ->setSectionResizeMode(QHeaderView::Stretch);
+
+    // Чередование цветов строк
+    ui->tableView->setAlternatingRowColors(true);
+}
+
+// Обновление данных таблицы
+void MainWindow::refreshTable()
+{
+    if (model)
+    {
+        if (!model->select())
+        {
+            qDebug() << model->lastError().text();
+
+            statusBar()->showMessage(
+                "Ошибка обновления таблицы", 5000
+            );
+        }
+    }
 }

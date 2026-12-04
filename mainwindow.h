@@ -5,6 +5,7 @@
 #include <QGraphicsScene>
 #include <QHash>
 #include <QPointF>
+#include <QSqlTableModel>
 
 #include "shape.h"
 #include "dbmanager.h"
@@ -27,6 +28,8 @@ private:
 
     DbManager databaseManager;
 
+    QSqlTableModel *model = nullptr;
+
     QHash<int, QPointF> savedPositions;
 
     void createShape(const QString &type);
@@ -39,6 +42,12 @@ private:
     void loadScene();
 
     void savePositions();
+
+    // Настройка таблицы
+    void setupTable();
+
+    // Обновление данных таблицы
+    void refreshTable();
 };
 
 #endif // MAINWINDOW_H
