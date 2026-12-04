@@ -1,11 +1,13 @@
 #include "mainwindow.h"
 #include "ui_mainwindow.h"
+#include "connection.h"
 
 #include <QPainter>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QGraphicsView>
 #include <QGraphicsSimpleTextItem>
+#include <QMessageBox>
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
@@ -54,6 +56,80 @@ MainWindow::MainWindow(QWidget *parent)
             ui->heightSpinBox->value()
         ));
     });
+
+    // Соединение двух фигур
+    connect(ui->connectButton, &QPushButton::clicked,
+            this, [this]()
+    {
+        QList<QGraphicsItem*> selected =
+            scene->selectedItems();
+
+        if (selected.size() != 2)
+        {
+            QMessageBox::information(
+                this,
+                "Соединение фигур",
+                "Выделите две фигуры"
+            );
+            return;
+        }
+
+        Shape *first =
+            dynamic_cast<Shape*>(selected[0]);
+
+        Shape *second =
+            dynamic_cast<Shape*>(selected[1]);
+
+        if (!first || !second)
+            return;
+
+        // Проверка существующих связей
+        for (QGraphicsItem *item : scene->items())
+        {
+            Connection *connection =
+                dynamic_cast<Connection*>(item);
+
+            if (connection &&
+                connection->connects(first, second))
+            {
+                return;
+            }
+        }
+
+        // Создание связи
+        scene->addItem(
+            new Connection(first, second)
+        );
+
+        scene->clearSelection();
+    });
+
+    // Удаление выделенных фигур
+    connect(ui->deleteButton, &QPushButton::clicked,
+            this, [this]()
+    {
+        QList<QGraphicsItem*> selected =
+            scene->selectedItems();
+
+        if (selected.isEmpty())
+        {
+            QMessageBox::information(
+                this,
+                "Удаление фигур",
+                "Выделите фигуру для удаления"
+            );
+            return;
+        }
+
+        for (QGraphicsItem *item : selected)
+        {
+            Shape *shape =
+                dynamic_cast<Shape*>(item);
+
+            if (shape)
+                delete shape;
+        }
+    });
 }
 
 // Общий метод добавления фигур
@@ -65,7 +141,7 @@ void MainWindow::addShape(Shape *shape)
 
     scene->addItem(shape);
 
-    // Отображение идентификатора на фигуре
+    // Отображение идентификатора
     QGraphicsSimpleTextItem *label =
         new QGraphicsSimpleTextItem(
             QString::number(shape->getId()), shape

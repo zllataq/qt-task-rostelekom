@@ -1,5 +1,5 @@
 #include "shape.h"
-
+#include "connection.h"
 #include <QPainterPath>
 #include <QPolygonF>
 #include <QPen>
@@ -90,4 +90,27 @@ Polygon::Polygon(int id, int width, int height)
 QString Polygon::getType() const
 {
     return "Многоугольник";
+}
+
+Shape::~Shape()
+{
+    while (!connections.isEmpty())
+    {
+        delete connections.first();
+    }
+}
+
+QVariant Shape::itemChange(
+    GraphicsItemChange change,
+    const QVariant &value)
+{
+    if (change == ItemPositionHasChanged)
+    {
+        for (Connection *connection : connections)
+        {
+            connection->updatePosition();
+        }
+    }
+
+    return QGraphicsPathItem::itemChange(change, value);
 }
