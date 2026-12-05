@@ -24,6 +24,9 @@ public:
     bool insertConnection(int firstId, int secondId);
 
     bool removeShape(int id);
+
+    // Сохранение индивидуального цвета фигуры
+    bool updateColor(int id, const QString &color);
 };
 
 #endif // DBMANAGER_H

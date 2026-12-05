@@ -6,6 +6,7 @@
 #include <QHash>
 #include <QPointF>
 #include <QSqlTableModel>
+#include <QColor>
 
 #include "shape.h"
 #include "dbmanager.h"
@@ -43,11 +44,23 @@ private:
 
     void savePositions();
 
-    // Настройка таблицы
+    // Работа с таблицей
     void setupTable();
-
-    // Обновление данных таблицы
     void refreshTable();
+
+    // Фильтрация и интерфейс
+    void setupFilters();
+
+    // Удаление через таблицу
+    void deleteSelectedRow();
+
+    // Изменение цвета выбранной фигуры
+    void changeShapeColor();
+
+    // Применение цвета к фигуре
+    void applyShapeColor(
+        Shape *shape, const QColor &color
+    );
 };
 
 #endif // MAINWINDOW_H

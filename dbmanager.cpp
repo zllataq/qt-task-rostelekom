@@ -1,4 +1,5 @@
 #include "dbmanager.h"
+
 #include <QVariant>
 #include <QSqlQuery>
 #include <QSqlError>
@@ -73,6 +74,7 @@ bool DbManager::initialize()
         qDebug() << query.lastError().text();
         return false;
     }
+
     // Пересчёт количества при добавлении фигуры
     if (!query.exec(
         "CREATE TRIGGER IF NOT EXISTS count_after_insert "
@@ -104,6 +106,7 @@ bool DbManager::initialize()
         qDebug() << query.lastError().text();
         return false;
     }
+
     // Представление для отображения фигур и связей
     if (!query.exec(
         "CREATE VIEW IF NOT EXISTS shape_overview AS "
@@ -123,6 +126,39 @@ bool DbManager::initialize()
         qDebug() << query.lastError().text();
         return false;
     }
+
+    // Проверяем наличие столбца color
+    bool hasColor = false;
+
+    if (!query.exec("PRAGMA table_info(shapes)"))
+    {
+        qDebug() << query.lastError().text();
+        return false;
+    }
+
+    while (query.next())
+    {
+        if (query.value(1).toString() == "color")
+        {
+            hasColor = true;
+            break;
+        }
+    }
+
+    query.finish();
+
+    // Добавляем новый столбец без удаления старых данных
+    if (!hasColor)
+    {
+        if (!query.exec(
+            "ALTER TABLE shapes ADD COLUMN color TEXT"
+        ))
+        {
+            qDebug() << query.lastError().text();
+            return false;
+        }
+    }
+
     qDebug() << "Database connected successfully";
     qDebug() << db.databaseName();
 
@@ -134,9 +170,11 @@ QSqlDatabase DbManager::database() const
     return db;
 }
 
-int DbManager::insertShape(const QString &type,
-                           int width, int height,
-                           double x, double y)
+// Добавление фигуры
+int DbManager::insertShape(
+    const QString &type,
+    int width, int height,
+    double x, double y)
 {
     QSqlQuery query(db);
 
@@ -160,8 +198,9 @@ int DbManager::insertShape(const QString &type,
     return query.lastInsertId().toInt();
 }
 
-bool DbManager::updatePosition(int id,
-                               double x, double y)
+// Сохранение координат
+bool DbManager::updatePosition(
+    int id, double x, double y)
 {
     QSqlQuery query(db);
 
@@ -181,8 +220,10 @@ bool DbManager::updatePosition(int id,
 
     return true;
 }
-bool DbManager::insertConnection(int firstId,
-                                 int secondId)
+
+// Добавление связи
+bool DbManager::insertConnection(
+    int firstId, int secondId)
 {
     QSqlQuery query(db);
 
@@ -202,6 +243,8 @@ bool DbManager::insertConnection(int firstId,
 
     return true;
 }
+
+// Удаление фигуры
 bool DbManager::removeShape(int id)
 {
     QSqlQuery query(db);
@@ -210,6 +253,28 @@ bool DbManager::removeShape(int id)
         "DELETE FROM shapes WHERE id = ?"
     );
 
+    query.addBindValue(id);
+
+    if (!query.exec())
+    {
+        qDebug() << query.lastError().text();
+        return false;
+    }
+
+    return true;
+}
+
+// Сохранение индивидуального цвета
+bool DbManager::updateColor(
+    int id, const QString &color)
+{
+    QSqlQuery query(db);
+
+    query.prepare(
+        "UPDATE shapes SET color = ? WHERE id = ?"
+    );
+
+    query.addBindValue(color);
     query.addBindValue(id);
 
     if (!query.exec())

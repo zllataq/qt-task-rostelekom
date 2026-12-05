@@ -19,13 +19,15 @@ SOURCES += \
     dbmanager.cpp \
     main.cpp \
     mainwindow.cpp \
-    shape.cpp
+    shape.cpp \
+    shapedelegate.cpp
 
 HEADERS += \
     connection.h \
     dbmanager.h \
     mainwindow.h \
-    shape.h
+    shape.h \
+    shapedelegate.h
 
 FORMS += \
     mainwindow.ui
